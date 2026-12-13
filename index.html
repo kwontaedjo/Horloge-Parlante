@@ -1,0 +1,1455 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="MEA8000" />
+  <meta name="theme-color" id="metaThemeColor" content="#000080" />
+  <title>Philips MEA8000 — Horloge Parlante 1984</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png" />
+  <style>
+    :root {
+      --bg: #000080;
+      --panel: #000048;
+      --border: #00ffff;
+      --digit-on: #ffff00;
+      --digit-off: #16185c;
+      --primary: #ffff00;
+      --secondary: #00ffff;
+      --accent: #ffffff;
+      --alert: #ff2a2a;
+      --ok: #00ff40;
+      --grid: #005880;
+      --dim: #8ac0f0;
+      --scanline: 0.14;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      min-height: 100%;
+      background: var(--bg);
+      color: var(--primary);
+      font-family: "Menlo", "Courier New", Courier, monospace;
+      touch-action: manipulation;
+      overflow-x: hidden;
+    }
+
+    body {
+      padding:
+        max(8px, env(safe-area-inset-top))
+        max(10px, env(safe-area-inset-right))
+        max(12px, env(safe-area-inset-bottom))
+        max(10px, env(safe-area-inset-left));
+    }
+
+    /* Scanlines CRT non interactives */
+    .crt-scanlines {
+      pointer-events: none;
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: repeating-linear-gradient(
+        to bottom,
+        rgba(0, 0, 0, var(--scanline)) 0px,
+        rgba(0, 0, 0, var(--scanline)) 1px,
+        transparent 1px,
+        transparent 3px
+      );
+      box-shadow: inset 0 0 28px rgba(0, 0, 0, 0.45);
+    }
+
+    .app {
+      max-width: 820px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 10px;
+      background: var(--panel);
+      border: 1.5px solid var(--border);
+    }
+
+    .header-title {
+      font-size: 13px;
+      font-weight: 900;
+      color: var(--primary);
+      letter-spacing: 0.4px;
+    }
+
+    .header-sub {
+      font-size: 9.5px;
+      font-weight: 700;
+      color: var(--dim);
+      margin-top: 2px;
+    }
+
+    .status-pill {
+      font-size: 10.5px;
+      font-weight: 900;
+      padding: 4px 7px;
+      background: var(--bg);
+      border: 1px solid var(--secondary);
+      color: var(--secondary);
+      white-space: nowrap;
+    }
+
+    .box {
+      position: relative;
+      background: var(--panel);
+      border: 1.5px solid var(--border);
+      padding: 13px 9px 9px 9px;
+    }
+
+    .box-tag {
+      position: absolute;
+      top: -7px;
+      left: 10px;
+      background: var(--border);
+      color: var(--panel);
+      font-size: 9px;
+      font-weight: 900;
+      padding: 1px 6px;
+      letter-spacing: 0.3px;
+    }
+
+    .date-line {
+      text-align: center;
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--dim);
+      margin-bottom: 5px;
+    }
+
+    #clockCanvas {
+      display: block;
+      width: 100%;
+      height: 78px;
+    }
+
+    .phrase-bar {
+      margin-top: 6px;
+      padding: 6px 8px;
+      background: var(--bg);
+      border: 1px solid var(--grid);
+      text-align: center;
+      font-size: 11.5px;
+      font-weight: 800;
+      color: var(--secondary);
+      line-height: 1.3;
+      min-height: 29px;
+    }
+
+    .phrase-bar.speaking {
+      color: var(--accent);
+      border-color: var(--border);
+    }
+
+    .cd-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 10.5px;
+      font-weight: 800;
+      margin-bottom: 6px;
+    }
+
+    .led-bar {
+      display: grid;
+      grid-template-columns: repeat(24, 1fr);
+      gap: 2.5px;
+      height: 13px;
+    }
+
+    .led-seg {
+      background: var(--digit-off);
+    }
+
+    .mid-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 9px;
+    }
+
+    @media (min-width: 600px) {
+      .mid-grid {
+        grid-template-columns: 1.05fr 0.95fr;
+      }
+      #clockCanvas {
+        height: 92px;
+      }
+    }
+
+    #scopeCanvas {
+      display: block;
+      width: 100%;
+      height: 76px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+    }
+
+    .spec-wrap {
+      position: relative;
+      margin-top: 5px;
+    }
+
+    #specCanvas {
+      display: block;
+      width: 100%;
+      height: 36px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+    }
+
+    .spec-label {
+      position: absolute;
+      top: 2px;
+      right: 5px;
+      font-size: 8px;
+      font-weight: 800;
+      color: var(--dim);
+      pointer-events: none;
+    }
+
+    .meter-list {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .meter-row {
+      display: grid;
+      grid-template-columns: 24px 1fr 52px;
+      align-items: center;
+      gap: 7px;
+      font-size: 10.5px;
+      font-weight: 800;
+    }
+
+    .meter-track {
+      height: 13px;
+      background: var(--bg);
+      border: 1px solid var(--grid);
+      padding: 1.5px;
+    }
+
+    .meter-fill {
+      height: 100%;
+      width: 25%;
+      background: var(--primary);
+    }
+
+    .meter-val {
+      text-align: right;
+      color: var(--accent);
+    }
+
+    .telemetry-foot {
+      margin-top: 7px;
+      padding-top: 6px;
+      border-top: 1px solid var(--grid);
+      display: flex;
+      justify-content: space-between;
+      font-size: 10px;
+      font-weight: 800;
+    }
+
+    .ctrl-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .btn-row-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 7px;
+    }
+
+    .btn-row-2 {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 7px;
+    }
+
+    .retro-btn {
+      appearance: none;
+      background: var(--bg);
+      border: 1.5px solid var(--border);
+      color: var(--primary);
+      font-family: inherit;
+      padding: 8px 4px;
+      text-align: center;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+    }
+
+    .retro-btn:active {
+      background: var(--border);
+      color: var(--panel);
+    }
+
+    .retro-btn.active {
+      background: var(--grid);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .retro-btn .lbl {
+      font-size: 10.5px;
+      font-weight: 900;
+    }
+
+    .retro-btn .sub {
+      font-size: 8.5px;
+      font-weight: 700;
+      color: var(--dim);
+    }
+
+    .retro-btn.active .sub {
+      color: var(--ok);
+    }
+
+    .param-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      padding: 4px;
+      background: var(--panel);
+      border: 1px solid var(--grid);
+    }
+
+    .step-btn {
+      appearance: none;
+      width: 34px;
+      height: 32px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--primary);
+      font-family: inherit;
+      font-size: 16px;
+      font-weight: 900;
+      cursor: pointer;
+    }
+
+    .step-btn:active {
+      background: var(--border);
+      color: var(--panel);
+    }
+
+    .param-lbl {
+      font-size: 10px;
+      font-weight: 800;
+      color: var(--accent);
+      text-align: center;
+      flex: 1;
+    }
+
+    /* Bannière de déblocage audio iOS Safari (disparaît au premier tap) */
+    .audio-unlock {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(0, 0, 48, 0.90);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .audio-unlock.hidden {
+      display: none;
+    }
+
+    .unlock-card {
+      width: 100%;
+      max-width: 340px;
+      background: var(--panel);
+      border: 2px solid var(--border);
+      padding: 20px 16px;
+      text-align: center;
+      box-shadow: 0 0 32px rgba(0, 255, 255, 0.25);
+    }
+
+    .unlock-card h1 {
+      margin: 0 0 6px 0;
+      font-size: 17px;
+      color: var(--primary);
+    }
+
+    .unlock-card p {
+      margin: 0 0 16px 0;
+      font-size: 11.5px;
+      line-height: 1.45;
+      color: var(--dim);
+    }
+
+    .unlock-btn {
+      appearance: none;
+      width: 100%;
+      padding: 13px 12px;
+      background: var(--primary);
+      color: #000048;
+      border: 2px solid var(--accent);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 900;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="crt-scanlines" aria-hidden="true"></div>
+
+  <!-- Écran d'activation audio requis par iOS Safari -->
+  <div id="audioUnlock" class="audio-unlock">
+    <div class="unlock-card">
+      <h1>PHILIPS MEA8000 (1984)</h1>
+      <p>
+        Horloge Parlante Formantique 100 % autonome.<br />
+        Touchez ci-dessous pour activer la puce vocale et lancer les annonces toutes les 15 secondes.
+      </p>
+      <button id="btnUnlock" class="unlock-btn" type="button">▶ ACTIVER L'HORLOGE PARLANTE</button>
+    </div>
+  </div>
+
+  <main class="app">
+    <header class="header">
+      <div>
+        <div class="header-title">PHILIPS MEA8000</div>
+        <div class="header-sub" id="themeSub">HORLOGE PARLANTE 1984 • AMSTRAD CPC</div>
+      </div>
+      <div class="status-pill" id="statusPill">● AUTO 15s</div>
+    </header>
+
+    <section class="box">
+      <div class="box-tag">HORLOGE SYSTÈME — SYNTHÈSE FORMANTIQUE</div>
+      <div class="date-line" id="dateLine">---</div>
+      <canvas id="clockCanvas"></canvas>
+      <div class="phrase-bar" id="phraseBar">PRÊT — EN ATTENTE (:00 / :15 / :30 / :45)</div>
+    </section>
+
+    <section class="box">
+      <div class="box-tag">CYCLE AUTO 15 SECONDES</div>
+      <div class="cd-row">
+        <span id="cdText">PROCHAINE ANNONCE DANS 15.0 s</span>
+        <span id="cdSlot" style="color: var(--dim)">PWA 16 kHz</span>
+      </div>
+      <div class="led-bar" id="ledBar"></div>
+    </section>
+
+    <div class="mid-grid">
+      <section class="box">
+        <div class="box-tag">OSCILLOSCOPE CRT & SPECTRE FFT</div>
+        <canvas id="scopeCanvas"></canvas>
+        <div class="spec-wrap">
+          <canvas id="specCanvas"></canvas>
+          <div class="spec-label">FFT 0–5.6 kHz</div>
+        </div>
+      </section>
+
+      <section class="box">
+        <div class="box-tag">TÉLÉMÉTRIE MEA8000 — FORMANTS & PITCH</div>
+        <div class="meter-list">
+          <div class="meter-row"><span>F1</span><div class="meter-track"><div class="meter-fill" id="barF1"></div></div><span class="meter-val" id="valF1">500 Hz</span></div>
+          <div class="meter-row"><span>F2</span><div class="meter-track"><div class="meter-fill" id="barF2"></div></div><span class="meter-val" id="valF2">1500 Hz</span></div>
+          <div class="meter-row"><span>F3</span><div class="meter-track"><div class="meter-fill" id="barF3"></div></div><span class="meter-val" id="valF3">2500 Hz</span></div>
+          <div class="meter-row"><span>F4</span><div class="meter-track"><div class="meter-fill" id="barF4"></div></div><span class="meter-val" id="valF4">3500 Hz</span></div>
+          <div class="meter-row"><span>F0</span><div class="meter-track"><div class="meter-fill" id="barF0"></div></div><span class="meter-val" id="valF0">118 Hz</span></div>
+        </div>
+        <div class="telemetry-foot">
+          <span id="phonemeTxt" style="color: var(--secondary)">PHONÈME: /--/</span>
+          <span id="sourceTxt" style="color: var(--dim)">SOURCE: SILENCE</span>
+        </div>
+      </section>
+    </div>
+
+    <section class="box">
+      <div class="box-tag">COMMANDES TACTILES MEA8000</div>
+      <div class="ctrl-grid">
+        <div class="btn-row-3">
+          <button id="btnSpeak" class="retro-btn" type="button">
+            <span class="lbl">LIRE L'HEURE</span><span class="sub">[ANNONCE]</span>
+          </button>
+          <button id="btnMute" class="retro-btn" type="button">
+            <span class="lbl" id="muteLbl">MUTE / AUTO</span><span class="sub" id="muteSub">[ACTIF]</span>
+          </button>
+          <button id="btnTheme" class="retro-btn" type="button">
+            <span class="lbl">THÈME CRT</span><span class="sub">[COULEUR]</span>
+          </button>
+        </div>
+
+        <div class="btn-row-2">
+          <div class="param-box">
+            <button id="btnPitchDown" class="step-btn" type="button">−</button>
+            <div class="param-lbl" id="pitchLbl">PITCH 118 Hz</div>
+            <button id="btnPitchUp" class="step-btn" type="button">+</button>
+          </div>
+          <div class="param-box">
+            <button id="btnSpeedDown" class="step-btn" type="button">−</button>
+            <div class="param-lbl" id="speedLbl">VIT. 1.00x</div>
+            <button id="btnSpeedUp" class="step-btn" type="button">+</button>
+          </div>
+        </div>
+
+        <div class="btn-row-2">
+          <button id="btnDac" class="retro-btn active" type="button">
+            <span class="lbl">DAC 8-BIT</span><span class="sub" id="dacSub">[ON]</span>
+          </button>
+          <button id="btnEcho" class="retro-btn active" type="button">
+            <span class="lbl">ÉCHO 80S</span><span class="sub" id="echoSub">[ON]</span>
+          </button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+  (() => {
+    "use strict";
+
+    // =========================================================================
+    // 1. THÈMES CRT ANNÉES 80
+    // =========================================================================
+    const THEMES = [
+      {
+        label: "AMSTRAD CPC",
+        bg: "#000080", panel: "#000048", border: "#00ffff",
+        digitOn: "#ffff00", digitOff: "#16185c",
+        primary: "#ffff00", secondary: "#00ffff", accent: "#ffffff",
+        alert: "#ff2a2a", ok: "#00ff40", grid: "#005880", dim: "#8ac0f0", scanline: 0.14
+      },
+      {
+        label: "PHOSPHORE VERT",
+        bg: "#041208", panel: "#020b05", border: "#24be4e",
+        digitOn: "#38ff6e", digitOff: "#0a2c14",
+        primary: "#38ff6e", secondary: "#78ffa5", accent: "#c8ffd7",
+        alert: "#d7ff3c", ok: "#38ff6e", grid: "#0e4820", dim: "#3aa458", scanline: 0.18
+      },
+      {
+        label: "PHOSPHORE AMBRE",
+        bg: "#140b02", panel: "#0c0601", border: "#d2840e",
+        digitOn: "#ffb210", digitOff: "#381e05",
+        primary: "#ffb210", secondary: "#ffd660", accent: "#fff0be",
+        alert: "#ff4818", ok: "#ffcc34", grid: "#4e2c08", dim: "#ba7a2a", scanline: 0.17
+      },
+      {
+        label: "SYNTHWAVE 80S",
+        bg: "#0d0221", panel: "#160634", border: "#ff2a85",
+        digitOn: "#00f0ff", digitOff: "#22124a",
+        primary: "#00f0ff", secondary: "#ff2a85", accent: "#ffd319",
+        alert: "#ff3864", ok: "#2affb0", grid: "#44166c", dim: "#ae8ae6", scanline: 0.15
+      }
+    ];
+
+    // =========================================================================
+    // 2. DICTIONNAIRE PHONÉTIQUE FRANÇAIS (PORTAGE EXACT DE french_phonemes.py)
+    // =========================================================================
+    function ph(sym, f1, f2, f3, f4, bw1, bw2, bw3, bw4, va, na, nf, nbw, dur, kind, closure = 0, gain = 1.0) {
+      return { sym, f1, f2, f3, f4, bw1, bw2, bw3, bw4, va, na, nf, nbw, dur, kind, closure, gain };
+    }
+
+    const PHONEME_TABLE = {
+      "_": ph("_", 500, 1500, 2500, 3500, 120, 150, 200, 250, 0.0, 0.0, 2000, 800, 32, "pause", 0, 0.0),
+      ",": ph(",", 500, 1500, 2500, 3500, 120, 150, 200, 250, 0.0, 0.0, 2000, 800, 95, "pause", 0, 0.0),
+      ".": ph(".", 500, 1500, 2500, 3500, 120, 150, 200, 250, 0.0, 0.0, 2000, 800, 150, "pause", 0, 0.0),
+
+      "a": ph("a", 730, 1300, 2550, 3500, 75, 95, 130, 200, 1.0, 0.0, 3000, 1000, 105, "vowel", 0, 1.05),
+      "i": ph("i", 270, 2290, 3010, 3700, 55, 85, 130, 200, 1.0, 0.0, 3500, 1000, 95, "vowel", 0, 0.92),
+      "e": ph("e", 370, 2050, 2750, 3550, 60, 85, 130, 200, 1.0, 0.0, 3200, 1000, 95, "vowel", 0, 0.98),
+      "E": ph("E", 540, 1850, 2550, 3500, 70, 95, 130, 200, 1.0, 0.0, 3000, 1000, 100, "vowel", 0, 1.0),
+      "u": ph("u", 290, 780, 2300, 3300, 60, 80, 130, 200, 1.0, 0.0, 2500, 900, 105, "vowel", 0, 0.95),
+      "y": ph("y", 270, 1850, 2350, 3400, 55, 85, 130, 200, 1.0, 0.0, 3000, 900, 100, "vowel", 0, 0.93),
+      "o": ph("o", 380, 760, 2400, 3350, 65, 80, 130, 200, 1.0, 0.0, 2500, 900, 105, "vowel", 0, 0.98),
+      "O": ph("O", 550, 1000, 2450, 3400, 75, 90, 130, 200, 1.0, 0.0, 2600, 900, 100, "vowel", 0, 1.0),
+      "2": ph("2", 370, 1520, 2350, 3400, 65, 85, 130, 200, 1.0, 0.0, 2800, 900, 110, "vowel", 0, 0.96),
+      "9": ph("9", 530, 1420, 2400, 3450, 75, 95, 130, 200, 1.0, 0.0, 2800, 900, 105, "vowel", 0, 1.0),
+      "@": ph("@", 480, 1450, 2450, 3450, 80, 100, 140, 200, 0.9, 0.0, 2800, 900, 62, "vowel", 0, 0.82),
+
+      "A~": ph("A~", 600, 1050, 2450, 3450, 125, 135, 170, 220, 0.95, 0.0, 2500, 900, 120, "nasal", 0, 0.96),
+      "E~": ph("E~", 520, 1520, 2500, 3450, 125, 135, 170, 220, 0.95, 0.0, 2600, 900, 118, "nasal", 0, 0.95),
+      "O~": ph("O~", 430, 860, 2400, 3400, 120, 130, 170, 220, 0.95, 0.0, 2400, 900, 120, "nasal", 0, 0.96),
+
+      "w": ph("w", 310, 680, 2300, 3300, 75, 95, 150, 210, 0.88, 0.0, 2400, 900, 65, "glide", 0, 0.85),
+      "H": ph("H", 280, 1820, 2350, 3400, 70, 95, 150, 210, 0.88, 0.0, 2800, 900, 62, "glide", 0, 0.85),
+      "j": ph("j", 280, 2220, 2950, 3650, 65, 95, 150, 210, 0.88, 0.0, 3200, 900, 60, "glide", 0, 0.85),
+
+      "l": ph("l", 340, 1480, 2700, 3550, 85, 110, 160, 220, 0.82, 0.0, 2800, 900, 68, "liquid", 0, 0.82),
+      "R": ph("R", 520, 1220, 2350, 3400, 130, 150, 200, 240, 0.65, 0.24, 1550, 750, 66, "liquid", 0, 0.76),
+      "m": ph("m", 260, 1050, 2300, 3350, 100, 140, 190, 240, 0.72, 0.0, 2000, 900, 68, "nasal", 0, 0.72),
+      "n": ph("n", 270, 1580, 2550, 3450, 100, 140, 190, 240, 0.72, 0.0, 2200, 900, 68, "nasal", 0, 0.72),
+
+      "s": ph("s", 320, 1650, 2700, 3700, 160, 200, 250, 300, 0.0, 0.82, 5400, 1400, 90, "fricative", 0, 0.78),
+      "S": ph("S", 320, 1750, 2550, 3500, 160, 200, 240, 300, 0.0, 0.80, 2850, 950, 95, "fricative", 0, 0.80),
+      "f": ph("f", 340, 1300, 2400, 3400, 180, 220, 260, 300, 0.0, 0.56, 3800, 1700, 84, "fricative", 0, 0.62),
+
+      "z": ph("z", 300, 1650, 2650, 3650, 120, 160, 220, 260, 0.45, 0.52, 5100, 1350, 78, "fricative", 0, 0.74),
+      "v": ph("v", 300, 1250, 2400, 3400, 120, 160, 220, 260, 0.55, 0.34, 3400, 1500, 74, "fricative", 0, 0.70),
+      "Z": ph("Z", 300, 1750, 2500, 3500, 120, 160, 220, 260, 0.48, 0.48, 2750, 900, 82, "fricative", 0, 0.75),
+
+      "p": ph("p", 300, 1100, 2300, 3350, 140, 180, 220, 260, 0.0, 0.60, 1450, 850, 34, "plosive", 48, 0.72),
+      "t": ph("t", 300, 1750, 2650, 3600, 140, 180, 220, 260, 0.0, 0.72, 3900, 1250, 34, "plosive", 46, 0.76),
+      "k": ph("k", 320, 1550, 2500, 3450, 140, 180, 220, 260, 0.0, 0.68, 2350, 950, 38, "plosive", 50, 0.76),
+
+      "b": ph("b", 260, 1050, 2300, 3350, 110, 150, 200, 250, 0.40, 0.25, 1300, 800, 30, "plosive", 36, 0.72),
+      "d": ph("d", 270, 1720, 2600, 3550, 110, 150, 200, 250, 0.40, 0.30, 3400, 1200, 30, "plosive", 36, 0.75),
+      "g": ph("g", 280, 1520, 2450, 3450, 110, 150, 200, 250, 0.40, 0.28, 2100, 950, 32, "plosive", 38, 0.75)
+    };
+
+    const LEX = {
+      "il": ["i", "l"], "est": ["E"], "heure": ["9", "R"], "heures": ["9", "R"],
+      "minuit": ["m", "i", "n", "H", "i"], "midi": ["m", "i", "d", "i"],
+      "et": ["e"], "seconde": ["s", "@", "g", "O~", "d"], "secondes": ["s", "@", "g", "O~", "d"],
+      "pile": ["p", "i", "l"],
+      "zéro": ["z", "e", "R", "o"], "un": ["E~"], "une": ["y", "n"],
+      "deux": ["d", "2"], "trois": ["t", "R", "w", "a"], "quatre": ["k", "a", "t", "R"],
+      "cinq": ["s", "E~", "k"], "six": ["s", "i", "s"], "sept": ["s", "E", "t"],
+      "huit": ["H", "i", "t"], "neuf": ["n", "9", "f"], "dix": ["d", "i", "s"],
+      "onze": ["O~", "z"], "douze": ["d", "u", "z"], "treize": ["t", "R", "E", "z"],
+      "quatorze": ["k", "a", "t", "O", "R", "z"], "quinze": ["k", "E~", "z"], "seize": ["s", "E", "z"],
+      "dix-sept": ["d", "i", "s", "E", "t"], "dix-huit": ["d", "i", "z", "H", "i", "t"], "dix-neuf": ["d", "i", "z", "n", "9", "f"],
+      "vingt": ["v", "E~"], "vingt-t": ["v", "E~", "t"],
+      "trente": ["t", "R", "A~", "t"], "quarante": ["k", "a", "R", "A~", "t"], "cinquante": ["s", "E~", "k", "A~", "t"],
+      "deux_heures": ["d", "2", "z", "9", "R"], "trois_heures": ["t", "R", "w", "a", "z", "9", "R"],
+      "six_heures": ["s", "i", "z", "9", "R"], "neuf_heures": ["n", "9", "v", "9", "R"],
+      "dix_heures": ["d", "i", "z", "9", "R"], "vingt_heures": ["v", "E~", "t", "9", "R"]
+    };
+
+    function numberToFrench(n, feminine = false) {
+      const units = [
+        "zéro", feminine ? "une" : "un", "deux", "trois", "quatre",
+        "cinq", "six", "sept", "huit", "neuf", "dix",
+        "onze", "douze", "treize", "quatorze", "quinze", "seize",
+        "dix-sept", "dix-huit", "dix-neuf"
+      ];
+      if (n < 20) return { text: units[n], keys: [units[n]] };
+      const tensVal = Math.floor(n / 10) * 10;
+      const unit = n % 10;
+      const tenWord = { 20: "vingt", 30: "trente", 40: "quarante", 50: "cinquante" }[tensVal];
+      if (unit === 0) return { text: tenWord, keys: [tenWord] };
+      const lexTen = tensVal === 20 ? "vingt-t" : tenWord;
+      if (unit === 1) {
+        const one = feminine ? "une" : "un";
+        return { text: `${tenWord} et ${one}`, keys: [lexTen, "et", one] };
+      }
+      return { text: `${tenWord}-${units[unit]}`, keys: [lexTen, units[unit]] };
+    }
+
+    function timeToFrenchPhrase(hour, minute, second) {
+      const h = ((hour % 24) + 24) % 24;
+      const m = ((minute % 60) + 60) % 60;
+      const s = ((second % 60) + 60) % 60;
+      const display = ["Il", "est"];
+      const groups = [["Il", LEX["il"]], ["est", LEX["est"]]];
+
+      if (h === 0) {
+        display.push("minuit"); groups.push(["minuit", LEX["minuit"]]);
+      } else if (h === 12) {
+        display.push("midi"); groups.push(["midi", LEX["midi"]]);
+      } else if (h === 1) {
+        display.push("une", "heure");
+        groups.push(["une", LEX["une"]], ["heure", LEX["heure"]]);
+      } else {
+        const { text: hText, keys: hKeys } = numberToFrench(h, true);
+        display.push(hText, "heures");
+        const liaisons = { 2: "deux_heures", 3: "trois_heures", 6: "six_heures", 9: "neuf_heures", 10: "dix_heures", 20: "vingt_heures" };
+        if (liaisons[h]) {
+          groups.push([`${hText} heures`, LEX[liaisons[h]]]);
+        } else if (h === 22) {
+          groups.push(["vingt", LEX["vingt-t"]], ["deux heures", LEX["deux_heures"]]);
+        } else if (h === 23) {
+          groups.push(["vingt", LEX["vingt-t"]], ["trois heures", LEX["trois_heures"]]);
+        } else {
+          for (const k of hKeys) groups.push([k.replace("-t", ""), LEX[k]]);
+          groups.push(["heures", LEX["heures"]]);
+        }
+      }
+
+      if (m > 0) {
+        const { text: mText, keys: mKeys } = numberToFrench(m, true);
+        display.push(mText);
+        for (const k of mKeys) groups.push([k.replace("-t", ""), LEX[k]]);
+      }
+
+      if (s === 0) {
+        display.push("pile");
+        groups.push(["pile", LEX["pile"]]);
+      } else {
+        groups.push([",", [","]]);
+        const { text: sText, keys: sKeys } = numberToFrench(s, true);
+        const secWord = s === 1 ? "seconde" : "secondes";
+        display.push("et", sText, secWord);
+        groups.push(["et", LEX["et"]]);
+        for (const k of sKeys) groups.push([k.replace("-t", ""), LEX[k]]);
+        groups.push([secWord, LEX[secWord]]);
+      }
+
+      return { phrase: display.join(" ") + ".", groups };
+    }
+
+    function buildPhonemeEvents(groups) {
+      const raw = [];
+      for (let idx = 0; idx < groups.length; idx++) {
+        const [word, syms] = groups[idx];
+        for (const sym of syms) raw.push([word, sym]);
+        if (word !== "," && idx < groups.length - 1 && groups[idx + 1][0] !== ",") {
+          raw.push(["", "_"]);
+        }
+      }
+      raw.push(["", "."]);
+
+      const nTotal = raw.length;
+      const commaIdx = raw.findIndex((x) => x[1] === ",");
+      let lastVowelIdx = nTotal - 1;
+      for (let i = nTotal - 1; i >= 0; i--) {
+        const sp = PHONEME_TABLE[raw[i][1]];
+        if (sp && (sp.kind === "vowel" || sp.kind === "nasal")) { lastVowelIdx = i; break; }
+      }
+
+      return raw.map(([word, sym], i) => {
+        const spec = PHONEME_TABLE[sym];
+        let dur = spec.dur;
+        let pitchScale = 1.0;
+        if (spec.kind !== "pause") {
+          if (i < 4) pitchScale = 1.00;
+          else if (commaIdx > 0 && i >= commaIdx - 4 && i < commaIdx) pitchScale = 1.05;
+          else if (commaIdx > 0 && i > commaIdx) pitchScale = 1.02 - 0.08 * ((i - commaIdx) / Math.max(1, nTotal - commaIdx));
+          else pitchScale = 1.02 - 0.05 * (i / Math.max(1, nTotal));
+
+          if (i === lastVowelIdx) { pitchScale = 0.89; dur *= 1.18; }
+          else if (i > lastVowelIdx) { pitchScale = 0.86; }
+        }
+        return { spec, dur, pitchScale, word };
+      });
+    }
+
+    // =========================================================================
+    // 3. MOTEUR DSP PHILIPS MEA8000 (16 kHz / TRAMES 8 ms / 4 BIQUADS)
+    // =========================================================================
+    class BiquadResonator {
+      constructor(fs, bandpass = false) {
+        this.fs = fs;
+        this.bandpass = bandpass;
+        this.y1 = 0; this.y2 = 0; this.x1 = 0; this.x2 = 0;
+      }
+      processBlock(input, freqHz, bwHz) {
+        const n = input.length;
+        const nyq = 0.485 * this.fs;
+        const f = Math.max(40, Math.min(freqHz, nyq));
+        const bw = Math.max(25, Math.min(bwHz, 0.45 * this.fs));
+        const r = Math.exp(-Math.PI * bw / this.fs);
+        const w = 2 * Math.PI * f / this.fs;
+        const a1 = 2 * r * Math.cos(w);
+        const a2 = -(r * r);
+        let b0;
+        if (this.bandpass) {
+          const sinW = Math.max(Math.abs(Math.sin(w)), 1e-5);
+          const denom = (1 - r) * Math.sqrt(Math.max(1e-12, 1 - 2 * r * Math.cos(2 * w) + r * r));
+          b0 = denom / (2 * sinW);
+        } else {
+          b0 = 1 - a1 - a2;
+        }
+        const out = new Float64Array(n);
+        let y1 = this.y1, y2 = this.y2, x1 = this.x1, x2 = this.x2;
+        if (this.bandpass) {
+          for (let i = 0; i < n; i++) {
+            const x = input[i];
+            const y = b0 * (x - x2) + a1 * y1 + a2 * y2;
+            out[i] = y;
+            x2 = x1; x1 = x;
+            y2 = y1; y1 = y;
+          }
+        } else {
+          for (let i = 0; i < n; i++) {
+            const y = b0 * input[i] + a1 * y1 + a2 * y2;
+            out[i] = y;
+            y2 = y1; y1 = y;
+          }
+        }
+        this.y1 = y1; this.y2 = y2; this.x1 = x1; this.x2 = x2;
+        return out;
+      }
+    }
+
+    function rosenbergDeriv(p) {
+      const tp = 0.42, tn = 0.16;
+      if (p < tp) return (0.5 * Math.PI / tp) * Math.sin(Math.PI * p / tp) * 0.22;
+      if (p < tp + tn) return -(0.5 * Math.PI / tn) * Math.sin(0.5 * Math.PI * (p - tp) / tn) * 0.22;
+      return 0;
+    }
+
+    function synthesizeMEA8000(hour, minute, second, opts) {
+      const fs = 16000;
+      const frameMs = 8.0;
+      const spf = Math.round(fs * frameMs / 1000);
+      const speed = Math.max(0.55, Math.min(opts.speed, 1.8));
+      const basePitch = opts.pitchHz;
+
+      const { phrase, groups } = timeToFrenchPhrase(hour, minute, second);
+      const events = buildPhonemeEvents(groups);
+
+      // Déplier les occlusives
+      const segs = [];
+      for (const ev of events) {
+        const s = ev.spec;
+        if (s.kind === "plosive" && s.closure > 0) {
+          segs.push({ spec: s, dur: Math.max(frameMs, s.closure / speed), pScale: ev.pitchScale, word: ev.word, cl: true });
+          segs.push({ spec: s, dur: Math.max(frameMs, ev.dur / speed), pScale: ev.pitchScale, word: ev.word, cl: false });
+        } else {
+          segs.push({ spec: s, dur: Math.max(frameMs, ev.dur / speed), pScale: ev.pitchScale, word: ev.word, cl: false });
+        }
+      }
+
+      // Plan de trames 8 ms avec coarticulation
+      const plan = [];
+      for (let i = 0; i < segs.length; i++) {
+        const seg = segs[i], sp = seg.spec;
+        const nF = Math.max(1, Math.round(seg.dur / frameMs));
+        const prev = i > 0 ? segs[i - 1] : seg;
+        const next = i + 1 < segs.length ? segs[i + 1] : seg;
+        const tIn = (sp.kind === "pause" || sp.kind === "plosive") ? 1 : Math.min(3, Math.max(1, Math.floor(nF / 3)));
+        const tOut = (sp.kind === "pause" || sp.kind === "plosive") ? 1 : Math.min(2, Math.max(1, Math.floor(nF / 4)));
+
+        for (let f = 0; f < nF; f++) {
+          let f1 = sp.f1, f2 = sp.f2, f3 = sp.f3, f4 = sp.f4;
+          let bw1 = sp.bw1, bw2 = sp.bw2, bw3 = sp.bw3, bw4 = sp.bw4;
+          let pm = seg.pScale;
+
+          if (f < tIn && prev.spec.kind !== "pause") {
+            const wCur = 0.5 + 0.5 * ((f + 1) / (tIn + 1));
+            const wPrev = 1 - wCur;
+            f1 = wPrev * prev.spec.f1 + wCur * sp.f1;
+            f2 = wPrev * prev.spec.f2 + wCur * sp.f2;
+            f3 = wPrev * prev.spec.f3 + wCur * sp.f3;
+            f4 = wPrev * prev.spec.f4 + wCur * sp.f4;
+            bw1 = wPrev * prev.spec.bw1 + wCur * sp.bw1;
+            bw2 = wPrev * prev.spec.bw2 + wCur * sp.bw2;
+            bw3 = wPrev * prev.spec.bw3 + wCur * sp.bw3;
+            bw4 = wPrev * prev.spec.bw4 + wCur * sp.bw4;
+            pm = wPrev * prev.pScale + wCur * seg.pScale;
+          } else if (f >= nF - tOut && next.spec.kind !== "pause") {
+            const wCur = 0.65 + 0.35 * ((nF - f) / (tOut + 1));
+            const wNext = 1 - wCur;
+            f1 = wCur * sp.f1 + wNext * next.spec.f1;
+            f2 = wCur * sp.f2 + wNext * next.spec.f2;
+            f3 = wCur * sp.f3 + wNext * next.spec.f3;
+            f4 = wCur * sp.f4 + wNext * next.spec.f4;
+            pm = wCur * seg.pScale + wNext * next.pScale;
+          }
+
+          let va = 0, na = 0;
+          if (sp.kind === "pause") {
+            va = 0; na = 0;
+          } else if (seg.cl) {
+            va = sp.va > 0 ? 0.22 : 0; na = 0; f1 = 220;
+          } else if (sp.kind === "plosive") {
+            const dec = Math.exp(-2.2 * (f / Math.max(1, nF)));
+            va = sp.va * (0.5 + 0.5 * (f / Math.max(1, nF)));
+            na = sp.na * dec;
+          } else {
+            let env = 1.0;
+            if (f === 0 && prev.spec.kind === "pause") env = 0.55;
+            else if (f === nF - 1 && next.spec.kind === "pause") env = 0.50;
+            va = sp.va * env; na = sp.na * env;
+          }
+
+          plan.push({
+            f1, f2, f3, f4, bw1, bw2, bw3, bw4,
+            pitchHz: basePitch * pm,
+            va: va * sp.gain, na: na * sp.gain,
+            nf: sp.nf, nbw: sp.nbw,
+            phoneme: seg.cl ? `${sp.sym}(cl)` : sp.sym
+          });
+        }
+      }
+
+      const total = plan.length * spf;
+      const out = new Float64Array(total);
+      const frames = [];
+      const f1 = new BiquadResonator(fs), f2 = new BiquadResonator(fs), f3 = new BiquadResonator(fs), f4 = new BiquadResonator(fs);
+      const fN = new BiquadResonator(fs, true);
+
+      // PRNG déterministe rapide (Mulberry32 + Box-Muller)
+      let seed = 1984;
+      const randU = () => {
+        seed = (seed + 0x6D2B79F5) | 0;
+        let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+      const randG = () => Math.sqrt(-2 * Math.log(Math.max(1e-12, randU()))) * Math.cos(2 * Math.PI * randU());
+
+      let phase = 0;
+      let prevP = plan.length ? plan[0].pitchHz : basePitch;
+      let prevV = 0, prevN = 0;
+      const glottal = new Float64Array(spf);
+      const noiseIn = new Float64Array(spf);
+      const nEnv = new Float64Array(spf);
+
+      for (let idx = 0; idx < plan.length; idx++) {
+        const frm = plan[idx];
+        const start = idx * spf;
+        let hasNoise = frm.na > 1e-4;
+        for (let k = 0; k < spf; k++) {
+          const t = k / spf;
+          const curP = prevP + (frm.pitchHz - prevP) * t;
+          const curV = prevV + (frm.va - prevV) * t;
+          const curN = prevN + (frm.na - prevN) * t;
+          if (curN > 1e-4) hasNoise = true;
+          phase += curP / fs;
+          if (phase >= 1) phase -= Math.floor(phase);
+          glottal[k] = rosenbergDeriv(phase) * curV;
+          nEnv[k] = curN;
+        }
+        prevP = frm.pitchHz; prevV = frm.va; prevN = frm.na;
+
+        let y = f1.processBlock(glottal, frm.f1, frm.bw1);
+        y = f2.processBlock(y, frm.f2, frm.bw2);
+        y = f3.processBlock(y, frm.f3, frm.bw3);
+        y = f4.processBlock(y, frm.f4, frm.bw4);
+
+        if (hasNoise) {
+          for (let k = 0; k < spf; k++) noiseIn[k] = randG() * 0.28;
+          const fric = fN.processBlock(noiseIn, frm.nf, frm.nbw);
+          for (let k = 0; k < spf; k++) y[k] += fric[k] * nEnv[k];
+        } else {
+          noiseIn.fill(0);
+          fN.processBlock(noiseIn, frm.nf, frm.nbw);
+        }
+
+        for (let k = 0; k < spf; k++) out[start + k] = y[k];
+        frames.push({
+          f1: frm.f1, f2: frm.f2, f3: frm.f3, f4: frm.f4,
+          pitchHz: frm.pitchHz, va: frm.va, na: frm.na, phoneme: frm.phoneme
+        });
+      }
+
+      // DC block 1er ordre
+      let px = out[0] || 0, py = 0;
+      if (out.length > 0) out[0] = 0;
+      for (let i = 1; i < out.length; i++) {
+        const x = out[i];
+        const y = x - px + 0.992 * py;
+        out[i] = y; px = x; py = y;
+      }
+
+      // Normalisation + saturation douce tanh
+      let peak = 0;
+      for (let i = 0; i < out.length; i++) peak = Math.max(peak, Math.abs(out[i]));
+      if (peak > 1e-6) {
+        const sc = 0.85 / peak;
+        for (let i = 0; i < out.length; i++) out[i] *= sc;
+      }
+      const tNorm = 1 / Math.tanh(1.35);
+      for (let i = 0; i < out.length; i++) out[i] = Math.tanh(out[i] * 1.35) * tNorm;
+
+      // Quantification DAC 8 bits compandée
+      if (opts.dac8Bit) {
+        const mu = 16.0, logMu = Math.log1p(mu), levels = 48.0;
+        for (let i = 0; i < out.length; i++) {
+          const c = Math.max(-1, Math.min(1, out[i]));
+          const sgn = c >= 0 ? 1 : -1;
+          const comp = sgn * Math.log1p(mu * Math.abs(c)) / logMu;
+          const q = Math.round(comp * levels) / levels;
+          const expd = (q >= 0 ? 1 : -1) * (Math.expm1(Math.abs(q) * logMu) / mu);
+          out[i] = 0.80 * expd + 0.20 * c;
+        }
+      }
+
+      // Micro-écho métallique (23 ms & 41 ms)
+      if (opts.metallicEcho) {
+        const d1 = Math.round(0.023 * fs), d2 = Math.round(0.041 * fs);
+        const src = out.slice();
+        for (let i = d1; i < out.length; i++) out[i] += 0.16 * src[i - d1];
+        for (let i = d2; i < out.length; i++) out[i] += 0.09 * src[i - d2];
+      }
+
+      // Normalisation finale + fondu 4 ms
+      peak = 0;
+      for (let i = 0; i < out.length; i++) peak = Math.max(peak, Math.abs(out[i]));
+      if (peak > 1e-6) {
+        const sc = 0.88 / peak;
+        for (let i = 0; i < out.length; i++) out[i] *= sc;
+      }
+      const fade = Math.min(Math.floor(0.004 * fs), Math.floor(out.length / 4));
+      for (let i = 0; i < fade; i++) {
+        const r = i / Math.max(1, fade - 1);
+        out[i] *= r;
+        out[out.length - 1 - i] *= r;
+      }
+
+      const samples = new Float32Array(out.length);
+      for (let i = 0; i < out.length; i++) samples[i] = out[i];
+
+      return { phrase, sampleRate: fs, samples, durationS: total / fs, frameMs, frames };
+    }
+
+    function computeSpectrum(win, fs, bars = 24) {
+      const n = win.length;
+      const w = new Float64Array(n);
+      const k2pi = (2 * Math.PI) / (n - 1);
+      for (let i = 0; i < n; i++) w[i] = win[i] * 0.5 * (1 - Math.cos(k2pi * i));
+      const res = new Float64Array(bars);
+      for (let b = 0; b < bars; b++) {
+        const fc = (b + 0.5) * (5600 / bars);
+        const coeff = 2 * Math.cos((2 * Math.PI * fc) / fs);
+        let s0 = 0, s1 = 0, s2 = 0;
+        for (let i = 0; i < n; i++) { s0 = w[i] + coeff * s1 - s2; s2 = s1; s1 = s0; }
+        const pwr = Math.max(0, s1 * s1 + s2 * s2 - coeff * s1 * s2);
+        res[b] = Math.min(1, Math.log1p(Math.sqrt(pwr) * 0.55) / 3.4);
+      }
+      return res;
+    }
+
+    // =========================================================================
+    // 4. ÉTAT APPLICATIF, WEB AUDIO iOS & RENDU CRT
+    // =========================================================================
+    const saved = (() => {
+      try { return JSON.parse(localStorage.getItem("mea8000_prefs") || "{}"); }
+      catch { return {}; }
+    })();
+
+    const state = {
+      themeIdx: Number.isInteger(saved.themeIdx) ? saved.themeIdx % THEMES.length : 0,
+      pitchHz: typeof saved.pitchHz === "number" ? saved.pitchHz : 118,
+      speed: typeof saved.speed === "number" ? saved.speed : 1.0,
+      dac8Bit: typeof saved.dac8Bit === "boolean" ? saved.dac8Bit : true,
+      metallicEcho: typeof saved.metallicEcho === "boolean" ? saved.metallicEcho : true,
+      muted: false,
+      audioUnlocked: false,
+      isSpeaking: false,
+      activeRes: null,
+      playStartMs: 0,
+      lastSlot: "",
+      dispF: [500, 1500, 2500, 3500],
+      dispPitch: 118,
+      dispVa: 0,
+      dispNa: 0,
+      dispPhoneme: "--",
+      specBars: new Float64Array(24)
+    };
+
+    function savePrefs() {
+      try {
+        localStorage.setItem("mea8000_prefs", JSON.stringify({
+          themeIdx: state.themeIdx, pitchHz: state.pitchHz,
+          speed: state.speed, dac8Bit: state.dac8Bit, metallicEcho: state.metallicEcho
+        }));
+      } catch {}
+    }
+
+    let audioCtx = null;
+    let currentSource = null;
+
+    function ensureAudioContext() {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!audioCtx && Ctx) audioCtx = new Ctx();
+      if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+    }
+
+    function unlockAudioAndStart() {
+      ensureAudioContext();
+      if (audioCtx) {
+        // Tampon silencieux d'amorçage iOS Safari
+        const silent = audioCtx.createBuffer(1, 1, 16000);
+        const s = audioCtx.createBufferSource();
+        s.buffer = silent;
+        s.connect(audioCtx.destination);
+        s.start(0);
+      }
+      state.audioUnlocked = true;
+      document.getElementById("audioUnlock").classList.add("hidden");
+      if (navigator.wakeLock) {
+        navigator.wakeLock.request("screen").catch(() => {});
+      }
+      speakNow(true);
+    }
+
+    function playResult(res) {
+      state.activeRes = res;
+      state.isSpeaking = true;
+      state.playStartMs = performance.now();
+      const pb = document.getElementById("phraseBar");
+      pb.textContent = "» " + res.phrase.toUpperCase();
+      pb.classList.add("speaking");
+
+      if (state.muted || !state.audioUnlocked) return;
+      ensureAudioContext();
+      if (!audioCtx) return;
+
+      try {
+        if (currentSource) { try { currentSource.stop(); } catch {} }
+        const buf = audioCtx.createBuffer(1, res.samples.length, res.sampleRate);
+        buf.getChannelData(0).set(res.samples);
+        const src = audioCtx.createBufferSource();
+        src.buffer = buf;
+        src.connect(audioCtx.destination);
+        src.start(0);
+        currentSource = src;
+      } catch (e) {
+        console.warn("WebAudio play error:", e);
+      }
+    }
+
+    function speakNow(manual = false) {
+      if (state.muted && !manual) return;
+      const d = new Date();
+      const res = synthesizeMEA8000(d.getHours(), d.getMinutes(), d.getSeconds(), state);
+      playResult(res);
+    }
+
+    // --- Construction barre LED 24 segments ---
+    const ledBar = document.getElementById("ledBar");
+    const ledSegs = [];
+    for (let i = 0; i < 24; i++) {
+      const el = document.createElement("div");
+      el.className = "led-seg";
+      ledBar.appendChild(el);
+      ledSegs.push(el);
+    }
+
+    // --- Application du thème CRT ---
+    function applyTheme() {
+      const th = THEMES[state.themeIdx];
+      const r = document.documentElement.style;
+      r.setProperty("--bg", th.bg);
+      r.setProperty("--panel", th.panel);
+      r.setProperty("--border", th.border);
+      r.setProperty("--digit-on", th.digitOn);
+      r.setProperty("--digit-off", th.digitOff);
+      r.setProperty("--primary", th.primary);
+      r.setProperty("--secondary", th.secondary);
+      r.setProperty("--accent", th.accent);
+      r.setProperty("--alert", th.alert);
+      r.setProperty("--ok", th.ok);
+      r.setProperty("--grid", th.grid);
+      r.setProperty("--dim", th.dim);
+      r.setProperty("--scanline", String(th.scanline));
+      document.getElementById("metaThemeColor").setAttribute("content", th.bg);
+      document.getElementById("themeSub").textContent = `HORLOGE PARLANTE 1984 • ${th.label}`;
+      document.getElementById("barF1").style.background = th.primary;
+      document.getElementById("barF2").style.background = th.secondary;
+      document.getElementById("barF3").style.background = th.ok;
+      document.getElementById("barF4").style.background = th.accent;
+    }
+
+    function refreshControlLabels() {
+      document.getElementById("pitchLbl").textContent = `PITCH ${Math.round(state.pitchHz)} Hz`;
+      document.getElementById("speedLbl").textContent = `VIT. ${state.speed.toFixed(2)}x`;
+      const bMute = document.getElementById("btnMute");
+      bMute.classList.toggle("active", state.muted);
+      document.getElementById("muteLbl").textContent = state.muted ? "SON COUPÉ" : "MUTE / AUTO";
+      document.getElementById("muteSub").textContent = state.muted ? "[PAUSE]" : "[ACTIF]";
+      document.getElementById("btnDac").classList.toggle("active", state.dac8Bit);
+      document.getElementById("dacSub").textContent = state.dac8Bit ? "[ON]" : "[OFF]";
+      document.getElementById("btnEcho").classList.toggle("active", state.metallicEcho);
+      document.getElementById("echoSub").textContent = state.metallicEcho ? "[ON]" : "[OFF]";
+    }
+
+    // --- Dessin 7 segments sur Canvas Retina ---
+    const SEG_MAP = {
+      "0": [0,1,2,3,4,5], "1": [1,2], "2": [0,1,6,4,3], "3": [0,1,6,2,3],
+      "4": [5,6,1,2], "5": [0,5,6,2,3], "6": [0,5,4,3,2,6], "7": [0,1,2],
+      "8": [0,1,2,3,4,5,6], "9": [0,1,2,3,5,6]
+    };
+
+    function syncCanvasSize(canvas) {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const rect = canvas.getBoundingClientRect();
+      const w = Math.max(10, Math.round(rect.width * dpr));
+      const h = Math.max(10, Math.round(rect.height * dpr));
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w; canvas.height = h;
+      }
+      return { w, h, dpr };
+    }
+
+    function drawClock7Seg(digits, colonLit, th) {
+      const canvas = document.getElementById("clockCanvas");
+      const { w, h } = syncCanvasSize(canvas);
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, w, h);
+
+      const aspect = 0.58;
+      const dw = Math.min(w / 8.15, h * 0.92 * aspect);
+      const dh = dw / aspect;
+      const t = Math.max(4, dw * 0.165);
+      const ht = t * 0.5;
+      const gap = dw * 0.22;
+      const colonW = dw * 0.44;
+      const totalW = 6 * dw + 3 * gap + 2 * (colonW + gap);
+      let x = (w - totalW) * 0.5;
+      const y = (h - dh) * 0.5;
+      const g = Math.max(2, t * 0.24);
+      const my = y + dh * 0.5;
+
+      for (let i = 0; i < 6; i++) {
+        const active = SEG_MAP[digits[i]] || [];
+        const polys = [
+          [[x+g+ht, y], [x+dw-g-ht, y], [x+dw-g-t, y+t], [x+g+t, y+t]],
+          [[x+dw, y+g+ht], [x+dw, my-g-ht], [x+dw-ht, my-g], [x+dw-t, my-g-ht], [x+dw-t, y+g+t]],
+          [[x+dw, my+g+ht], [x+dw, y+dh-g-ht], [x+dw-t, y+dh-g-t], [x+dw-t, my+g+ht], [x+dw-ht, my+g]],
+          [[x+g+t, y+dh-t], [x+dw-g-t, y+dh-t], [x+dw-g-ht, y+dh], [x+g+ht, y+dh]],
+          [[x, my+g+ht], [x+ht, my+g], [x+t, my+g+ht], [x+t, y+dh-g-t], [x, y+dh-g-ht]],
+          [[x, y+g+ht], [x+t, y+g+t], [x+t, my-g-ht], [x+ht, my-g], [x, my-g-ht]],
+          [[x+g+ht, my], [x+g+t, my-ht], [x+dw-g-t, my-ht], [x+dw-g-ht, my], [x+dw-g-t, my+ht], [x+g+t, my+ht]]
+        ];
+        for (let s = 0; s < 7; s++) {
+          ctx.fillStyle = active.includes(s) ? th.digitOn : th.digitOff;
+          ctx.beginPath();
+          const p = polys[s];
+          ctx.moveTo(p[0][0], p[0][1]);
+          for (let k = 1; k < p.length; k++) ctx.lineTo(p[k][0], p[k][1]);
+          ctx.closePath();
+          ctx.fill();
+        }
+        x += dw;
+        if (i === 1 || i === 3) {
+          x += gap * 0.5;
+          const cx = x + colonW * 0.5;
+          const dr = Math.max(3, t * 0.52);
+          ctx.fillStyle = colonLit ? th.digitOn : th.digitOff;
+          ctx.fillRect(cx - dr, y + dh * 0.30 - dr, dr * 2, dr * 2);
+          ctx.fillRect(cx - dr, y + dh * 0.70 - dr, dr * 2, dr * 2);
+          x += colonW + gap * 0.5;
+        } else if (i < 5) {
+          x += gap;
+        }
+      }
+    }
+
+    function drawScopeAndSpec(wave, spec, th) {
+      const sc = document.getElementById("scopeCanvas");
+      const { w, h, dpr } = syncCanvasSize(sc);
+      const ctx = sc.getContext("2d");
+      ctx.fillStyle = th.bg;
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.strokeStyle = th.grid;
+      ctx.lineWidth = Math.max(1, dpr * 0.7);
+      for (let i = 1; i < 8; i++) {
+        const gx = (w * i) / 8;
+        ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, h); ctx.stroke();
+      }
+      for (let j = 1; j < 4; j++) {
+        const gy = (h * j) / 4;
+        ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(w, gy); ctx.stroke();
+      }
+
+      const midY = h * 0.5;
+      ctx.strokeStyle = th.border;
+      ctx.globalAlpha = 0.55;
+      ctx.beginPath(); ctx.moveTo(0, midY); ctx.lineTo(w, midY); ctx.stroke();
+      ctx.globalAlpha = 1.0;
+
+      ctx.strokeStyle = state.isSpeaking ? th.secondary : th.dim;
+      ctx.lineWidth = Math.max(1.5, dpr * 1.6);
+      ctx.beginPath();
+      const amp = h * 0.43;
+      for (let i = 0; i < wave.length; i++) {
+        const x = (i / (wave.length - 1)) * w;
+        const y = Math.max(2, Math.min(h - 2, midY - wave[i] * amp));
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+
+      // Spectre 24 bandes
+      const spc = document.getElementById("specCanvas");
+      const sz = syncCanvasSize(spc);
+      const sctx = spc.getContext("2d");
+      sctx.fillStyle = th.bg;
+      sctx.fillRect(0, 0, sz.w, sz.h);
+      const gap = 3;
+      const bw = Math.max(2, (sz.w - 8 - (spec.length - 1) * gap) / spec.length);
+      for (let b = 0; b < spec.length; b++) {
+        const v = Math.max(0, Math.min(1, spec[b]));
+        const bh = Math.max(2, v * (sz.h - 6));
+        sctx.fillStyle = v > 0.75 ? th.alert : (v > 0.40 ? th.primary : th.secondary);
+        sctx.fillRect(4 + b * (bw + gap), sz.h - 3 - bh, bw, bh);
+      }
+    }
+
+    const DAYS_FR = ["DIMANCHE", "LUNDI", "MARDI", "MERCREDI", "JEUDI", "VENDREDI", "SAMEDI"];
+    const MONTHS_FR = ["JANVIER", "FÉVRIER", "MARS", "AVRIL", "MAI", "JUIN", "JUILLET", "AOÛT", "SEPTEMBRE", "OCTOBRE", "NOVEMBRE", "DÉCEMBRE"];
+
+    function updateLoop(ts) {
+      const now = new Date();
+      const th = THEMES[state.themeIdx];
+      const h = now.getHours(), m = now.getMinutes(), s = now.getSeconds(), ms = now.getMilliseconds();
+
+      // Déclenchement automatique exact à :00, :15, :30, :45
+      if (state.audioUnlocked && (s === 0 || s === 15 || s === 30 || s === 45)) {
+        const slot = `${h}:${m}:${s}`;
+        if (slot !== state.lastSlot) {
+          state.lastSlot = slot;
+          if (!state.muted) speakNow(false);
+        }
+      }
+
+      // Date & 7 segments
+      const dStr = `${DAYS_FR[now.getDay()]} ${String(now.getDate()).padStart(2, "0")} ${MONTHS_FR[now.getMonth()]} ${now.getFullYear()} | 16 kHz / 8 ms`;
+      document.getElementById("dateLine").textContent = dStr;
+      const digits = `${String(h).padStart(2, "0")}${String(m).padStart(2, "0")}${String(s).padStart(2, "0")}`;
+      drawClock7Seg(digits, ms < 550 || state.isSpeaking, th);
+
+      // Compte à rebours 15 secondes
+      const elapsedSlot = (s % 15) + ms / 1000;
+      const rem = Math.max(0, 15 - elapsedSlot);
+      const nextSec = (((Math.floor(s / 15) + 1) * 15) % 60);
+      const cdTxt = document.getElementById("cdText");
+      if (state.muted) {
+        cdTxt.textContent = "ANNONCES EN PAUSE (MUTE)";
+        cdTxt.style.color = th.alert;
+      } else {
+        cdTxt.textContent = `PROCHAINE ANNONCE (:${String(nextSec).padStart(2, "0")}) DANS ${rem.toFixed(1).padStart(4, "0")} s`;
+        cdTxt.style.color = rem <= 2 ? th.alert : th.primary;
+      }
+      const lit = Math.round((elapsedSlot / 15) * 24);
+      for (let i = 0; i < 24; i++) {
+        ledSegs[i].style.background = i < lit
+          ? (state.muted || i >= 21 ? th.alert : (i < 16 ? th.ok : th.primary))
+          : th.digitOff;
+      }
+
+      // Pastille d'état
+      const pill = document.getElementById("statusPill");
+      if (state.muted) { pill.textContent = "● MUTE"; pill.style.color = th.alert; pill.style.borderColor = th.alert; }
+      else if (state.isSpeaking) { pill.textContent = "● ON AIR"; pill.style.color = th.ok; pill.style.borderColor = th.ok; }
+      else { pill.textContent = "● AUTO 15s"; pill.style.color = th.secondary; pill.style.borderColor = th.secondary; }
+
+      // Télémétrie & Oscilloscope
+      let wave = new Float32Array(180);
+      if (state.isSpeaking && state.activeRes) {
+        const elS = (ts - state.playStartMs) / 1000;
+        if (elS >= state.activeRes.durationS) {
+          state.isSpeaking = false;
+          document.getElementById("phraseBar").classList.remove("speaking");
+        } else {
+          const fi = Math.max(0, Math.min(state.activeRes.frames.length - 1, Math.floor((elS * 1000) / state.activeRes.frameMs)));
+          const frm = state.activeRes.frames[fi];
+          const sm = 0.45;
+          state.dispF[0] += (frm.f1 - state.dispF[0]) * sm;
+          state.dispF[1] += (frm.f2 - state.dispF[1]) * sm;
+          state.dispF[2] += (frm.f3 - state.dispF[2]) * sm;
+          state.dispF[3] += (frm.f4 - state.dispF[3]) * sm;
+          state.dispPitch += (frm.pitchHz - state.dispPitch) * sm;
+          state.dispVa = frm.va;
+          state.dispNa = frm.na;
+          state.dispPhoneme = frm.phoneme;
+
+          const startIdx = Math.max(0, Math.min(Math.floor(elS * state.activeRes.sampleRate), Math.max(0, state.activeRes.samples.length - 256)));
+          const chunk = state.activeRes.samples.subarray(startIdx, startIdx + 256);
+          wave = chunk.length >= 2 ? chunk : wave;
+          state.specBars = computeSpectrum(wave, state.activeRes.sampleRate, 24);
+        }
+      }
+
+      if (!state.isSpeaking) {
+        const idleF = [500, 1500, 2500, 3500];
+        for (let i = 0; i < 4; i++) state.dispF[i] += (idleF[i] - state.dispF[i]) * 0.14;
+        state.dispPitch += (state.pitchHz - state.dispPitch) * 0.16;
+        state.dispVa *= 0.84; state.dispNa *= 0.84; state.dispPhoneme = "--";
+        const t = ts / 1000;
+        for (let i = 0; i < wave.length; i++) {
+          const x = (i / wave.length) * 2 * Math.PI;
+          wave[i] = 0.022 * Math.sin(x * 2 + t * 4.5) + 0.009 * Math.sin(x * 15 - t * 9);
+        }
+        for (let b = 0; b < 24; b++) state.specBars[b] *= 0.78;
+      }
+
+      drawScopeAndSpec(wave, state.specBars, th);
+
+      // Barres formants
+      const setBar = (idB, idV, val, min, max, col) => {
+        const pct = Math.max(2, Math.min(100, ((val - min) / (max - min)) * 100));
+        const b = document.getElementById(idB);
+        b.style.width = `${pct}%`;
+        if (col) b.style.background = col;
+        document.getElementById(idV).textContent = `${Math.round(val)} Hz`;
+      };
+      setBar("barF1", "valF1", state.dispF[0], 200, 950);
+      setBar("barF2", "valF2", state.dispF[1], 600, 2600);
+      setBar("barF3", "valF3", state.dispF[2], 1800, 3400);
+      setBar("barF4", "valF4", state.dispF[3], 2800, 4200);
+      setBar("barF0", "valF0", state.dispPitch, 70, 230, state.isSpeaking ? th.alert : th.dim);
+
+      document.getElementById("phonemeTxt").textContent = `PHONÈME: /${state.dispPhoneme}/`;
+      const src = (state.dispVa > 0.1 && state.dispNa > 0.1) ? "MIXTE (V+B)"
+        : (state.dispNa > 0.1 ? "BRUIT FRIC." : (state.dispVa > 0.1 ? "GLOTTIQUE" : "SILENCE"));
+      document.getElementById("sourceTxt").textContent = `SOURCE: ${src}`;
+
+      requestAnimationFrame(updateLoop);
+    }
+
+    // --- Événements tactiles ---
+    document.getElementById("btnUnlock").addEventListener("click", unlockAudioAndStart);
+    document.getElementById("btnSpeak").addEventListener("click", () => {
+      if (!state.audioUnlocked) unlockAudioAndStart();
+      else speakNow(true);
+    });
+    document.getElementById("btnMute").addEventListener("click", () => {
+      state.muted = !state.muted;
+      if (state.muted && currentSource) { try { currentSource.stop(); } catch {} state.isSpeaking = false; }
+      refreshControlLabels();
+    });
+    document.getElementById("btnTheme").addEventListener("click", () => {
+      state.themeIdx = (state.themeIdx + 1) % THEMES.length;
+      applyTheme(); savePrefs();
+    });
+    document.getElementById("btnPitchDown").addEventListener("click", () => {
+      state.pitchHz = Math.max(75, state.pitchHz - 5); refreshControlLabels(); savePrefs();
+    });
+    document.getElementById("btnPitchUp").addEventListener("click", () => {
+      state.pitchHz = Math.min(220, state.pitchHz + 5); refreshControlLabels(); savePrefs();
+    });
+    document.getElementById("btnSpeedDown").addEventListener("click", () => {
+      state.speed = Math.round(Math.max(0.65, state.speed - 0.05) * 100) / 100; refreshControlLabels(); savePrefs();
+    });
+    document.getElementById("btnSpeedUp").addEventListener("click", () => {
+      state.speed = Math.round(Math.min(1.50, state.speed + 0.05) * 100) / 100; refreshControlLabels(); savePrefs();
+    });
+    document.getElementById("btnDac").addEventListener("click", () => {
+      state.dac8Bit = !state.dac8Bit; refreshControlLabels(); savePrefs();
+    });
+    document.getElementById("btnEcho").addEventListener("click", () => {
+      state.metallicEcho = !state.metallicEcho; refreshControlLabels(); savePrefs();
+    });
+
+    // Enregistrement du Service Worker (actif en HTTPS / localhost)
+    if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    }
+
+    // Exposition test facultative pour vérification automatisée
+    window.__MEA8000_TEST__ = { timeToFrenchPhrase, synthesizeMEA8000 };
+
+    applyTheme();
+    refreshControlLabels();
+    requestAnimationFrame(updateLoop);
+  })();
+  </script>
+</body>
+</html>
